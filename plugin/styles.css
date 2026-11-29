@@ -1,0 +1,256 @@
+/* Sélection multiple : cases à cocher et barre d'actions de l'explorateur. */
+
+.ms-mode .ms-check {
+  flex: 0 0 auto;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  margin-inline-end: 4px;
+  cursor: pointer;
+}
+.is-mobile .ms-mode .ms-check {
+  /* Cible tactile de 44 px de large, sur toute la hauteur de la ligne. */
+  width: 44px;
+  margin-inline-start: -8px;
+  margin-inline-end: 0;
+}
+.is-mobile .ms-mode .tree-item-self[data-path] {
+  min-height: 44px;
+  align-items: center;
+}
+.ms-check-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--text-muted);
+  border-radius: 5px;
+  background: var(--background-primary);
+  color: var(--text-on-accent);
+}
+.is-mobile .ms-check-box {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.ms-check-box svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+  opacity: 0;
+}
+.ms-selected > .ms-check .ms-check-box,
+.ms-included > .ms-check .ms-check-box {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+}
+.ms-selected > .ms-check .ms-check-box svg,
+.ms-included > .ms-check .ms-check-box svg {
+  opacity: 1;
+}
+.ms-included > .ms-check .ms-check-box {
+  opacity: 0.5;
+}
+.ms-mode .tree-item-self.ms-selected,
+.ms-mode .tree-item-self.ms-included {
+  background-color: hsla(var(--interactive-accent-hsl), 0.12);
+}
+.ms-mode .tree-item-self.ms-selected:hover {
+  background-color: hsla(var(--interactive-accent-hsl), 0.2);
+}
+
+/* Barre en bas de l'explorateur */
+.ms-bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+.ms-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline-start: 4px;
+}
+.ms-status {
+  min-width: 0;
+}
+.ms-count {
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+}
+.ms-detail {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-bar button.ms-cancel {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  flex: 0 0 auto;
+}
+.ms-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.ms-bar button.ms-action {
+  height: auto;
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 2px;
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  color: var(--text-normal);
+  font-size: var(--font-ui-smaller);
+  border-radius: var(--radius-m);
+}
+.ms-bar button.ms-action:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
+}
+.ms-bar button.ms-action.mod-danger {
+  color: var(--text-error);
+}
+.ms-bar button.ms-action:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ms-action-icon {
+  display: inline-flex;
+}
+.ms-action-icon svg {
+  width: 20px;
+  height: 20px;
+}
+.ms-action-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-bar button:focus-visible,
+.ms-check:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+.ms-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Fenêtres */
+.ms-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.ms-label {
+  font-weight: var(--font-medium);
+}
+.ms-input {
+  width: 100%;
+  min-height: 44px;
+}
+.ms-hint {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+.ms-error {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-error);
+}
+.ms-error:empty {
+  display: none;
+}
+.ms-buttons button {
+  min-height: 44px;
+}
+.ms-list {
+  margin: 0 0 12px;
+  padding-inline-start: 20px;
+  word-break: break-word;
+}
+.ms-radios {
+  border: none;
+  margin: 0 0 8px;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.ms-radios legend {
+  font-weight: var(--font-medium);
+  margin-bottom: 6px;
+}
+.ms-radio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.ms-radio input {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.ms-radio label {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 44px;
+  justify-content: center;
+  cursor: pointer;
+}
+.ms-radio-path {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+.ms-folder-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ms-folder-icon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+@media (forced-colors: active) {
+  .ms-check-box {
+    border-color: CanvasText;
+  }
+  .ms-selected > .ms-check .ms-check-box,
+  .ms-included > .ms-check .ms-check-box {
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+  .ms-mode .tree-item-self.ms-selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
