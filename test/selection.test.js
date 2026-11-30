@@ -206,3 +206,23 @@ test("isGoogleFile reconnaît les fichiers Google", () => {
   assert.equal(I.isGoogleFile(new ob.TFile("Note.md")), false);
   assert.equal(I.isGoogleFile(new ob.TFolder("D")), false);
 });
+
+test("actOn : actions sur des chemins choisis ailleurs, onDone appelé à la sortie", () => {
+  const { app, objects } = fakeApp({ "A.md": "a", "B.md": "b" });
+  const plugin = new Plugin(app);
+  plugin.selected = new Set();
+  let called = 0;
+  let flow = null;
+  plugin.moveFlow = () => (flow = [...plugin.selected]);
+  assert.equal(plugin.actOn(["A.md", "B.md", "absent.md"], "move", null, () => called++), true);
+  assert.deepEqual(flow, ["A.md", "B.md"]);
+  assert.equal(plugin.active, true);
+  assert.ok(plugin.external);
+  plugin.exit();
+  assert.equal(called, 1);
+  assert.equal(plugin.active, false);
+  assert.equal(plugin.external, null);
+  assert.equal(plugin.actOn(["absent.md"], "move", null, () => called++), false);
+  assert.equal(plugin.active, false);
+  assert.ok(objects.get("A.md"));
+});

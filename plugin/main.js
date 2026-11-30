@@ -608,6 +608,7 @@ class MultiSelectPlugin extends obsidian.Plugin {
     this.busy = false;
     this.anchorFolder = "/";
     this.lastPath = null;
+    this.external = null;
 
     this.registerEvent(this.app.workspace.on("file-menu", (menu, file, source) => this.onFileMenu(menu, file, source)));
     this.registerEvent(this.app.workspace.on("files-menu", (menu, files, source) => this.onFilesMenu(menu, files, source)));
@@ -640,7 +641,7 @@ class MultiSelectPlugin extends obsidian.Plugin {
     this.registerEvent(this.app.vault.on("delete", (file) => this.onDelete(file)));
     this.registerEvent(
       this.app.workspace.on("layout-change", () => {
-        if (this.active && !(this.view && this.view.containerEl && this.view.containerEl.isConnected)) this.exit();
+        if (this.active && !this.external && !(this.view && this.view.containerEl && this.view.containerEl.isConnected)) this.exit();
       })
     );
     this.registerDomEvent(document, "keydown", (e) => this.onDocumentKeydown(e), true);
@@ -654,7 +655,7 @@ class MultiSelectPlugin extends obsidian.Plugin {
 
   onFileMenu(menu, file, source) {
     if (source !== EXPLORER_SOURCE || !file || file.path === "/") return;
-    if (!this.active) {
+    if (!this.active || this.external) {
       menu.addItem((item) =>
         item
           .setTitle("Sélectionner")
@@ -701,6 +702,10 @@ class MultiSelectPlugin extends obsidian.Plugin {
   }
 
   enter(paths) {
+    if (this.external) {
+      this.external = null;
+      this.exit();
+    }
     if (this.active) {
       for (const p of paths) this.selected.add(p);
       this.normalize();
@@ -744,6 +749,8 @@ class MultiSelectPlugin extends obsidian.Plugin {
   exit() {
     if (!this.active) return;
     this.active = false;
+    const ext = this.external;
+    this.external = null;
     if (this.observer) this.observer.disconnect();
     this.observer = null;
     if (this.frame) window.cancelAnimationFrame(this.frame);
@@ -760,6 +767,42 @@ class MultiSelectPlugin extends obsidian.Plugin {
     this.lastPath = null;
     this.container = null;
     this.view = null;
+    if (ext && ext.onDone) {
+      try {
+        ext.onDone();
+      } catch (err) {
+        console.error("[Sélection multiple]", err);
+      }
+    }
+  }
+
+  // --- Pour les autres modules ------------------------------------------------
+
+  // Applique une action de la sélection multiple à des chemins choisis ailleurs (par exemple dans
+  // « Index du coffre »), sans passer par l'explorateur. action : "menu", "move", "tag" ou "trash".
+  // onDone est appelé quand l'action a vidé la sélection (déplacement, corbeille, fusion).
+  actOn(paths, action, anchor, onDone) {
+    if (this.busy) return false;
+    if (this.active) {
+      // Sortie silencieuse : la sélection précédente est remplacée, pas terminée.
+      this.external = null;
+      this.exit();
+    }
+    this.active = true;
+    this.external = { onDone };
+    this.selected = new Set(paths || []);
+    this.normalize();
+    this.lastPath = null;
+    if (!this.selected.size) {
+      this.exit();
+      new obsidian.Notice("Aucun élément sélectionné.");
+      return false;
+    }
+    if (action === "move") this.moveFlow();
+    else if (action === "tag") this.tagFlow("add");
+    else if (action === "trash") this.deleteFlow();
+    else this.showActionsMenu(anchor);
+    return true;
   }
 
   // --- Barre d'actions ------------------------------------------------------
@@ -1004,7 +1047,7 @@ class MultiSelectPlugin extends obsidian.Plugin {
   }
 
   onDocumentKeydown(e) {
-    if (!this.active || e.key !== "Escape") return;
+    if (!this.active || this.external || e.key !== "Escape") return;
     if (document.querySelector(".modal-container, .menu, .suggestion-container")) return;
     e.preventDefault();
     e.stopPropagation();
@@ -1034,8 +1077,8 @@ class MultiSelectPlugin extends obsidian.Plugin {
     add("Copier les liens", "link", !s.files.length, () => this.copyLinksFlow(), "share");
     add("Ouvrir dans des onglets", "file-stack", !s.files.length, () => this.openFlow(), "share");
     const folder = this.anchorFolder || "/";
-    add(folder === "/" ? "Tout sélectionner à la racine" : `Tout sélectionner dans « ${nameOf(folder)} »`, "check-check", false, () => this.selectAllIn(folder), "select");
-    add("Tout désélectionner", "square", none, () => {
+    if (!this.external) add(folder === "/" ? "Tout sélectionner à la racine" : `Tout sélectionner dans « ${nameOf(folder)} »`, "check-check", false, () => this.selectAllIn(folder), "select");
+    if (!this.external) add("Tout désélectionner", "square", none, () => {
       this.selected.clear();
       this.refresh();
       this.announce("Aucune sélection");

@@ -1,7 +1,7 @@
 {
   "id": "selection-multiple",
   "name": "Sélection multiple",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "minAppVersion": "1.10.0",
   "description": "Ajoute « Sélectionner » au menu des fichiers de l'explorateur (appui long sur mobile, clic droit sur ordinateur) : cases à cocher, compteur et actions groupées (déplacer, corbeille, tags, propriétés, dupliquer, fusionner, copier les liens, ouvrir).",
   "author": "Nathan Mollet",
