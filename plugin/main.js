@@ -62,6 +62,13 @@ function copyPath(path, exists) {
   throw new Error("aucun nom libre");
 }
 
+// Fichiers Google (Docs, Sheets, Slides, Forms, Drawings) affichés par « Liens fichiers Google » ou Google Drive.
+const GOOGLE_EXTENSIONS = new Set(["gdoc", "gsheet", "gslides", "gform", "gdraw"]);
+
+function isGoogleFile(file) {
+  return !!file && typeof file.extension === "string" && GOOGLE_EXTENSIONS.has(file.extension.toLowerCase());
+}
+
 function plural(n, one, many) {
   return `${n} ${n > 1 ? many : one}`;
 }
@@ -1017,7 +1024,7 @@ class MultiSelectPlugin extends obsidian.Plugin {
     add("Ajouter un tag", "tag", !notes.length, () => this.tagFlow("add"), "edit");
     add("Retirer un tag", "eraser", !notes.length, () => this.tagFlow("remove"), "edit");
     add("Définir une propriété", "list-plus", !notes.length, () => this.propertyFlow(), "edit");
-    add("Dupliquer", "copy", !s.files.length, () => this.duplicateFlow(), "edit");
+    add("Dupliquer", "copy", !s.files.some((f) => !isGoogleFile(f)), () => this.duplicateFlow(), "edit");
     add("Fusionner les notes", "combine", s.notes.length < 2, () => this.mergeFlow(), "edit");
     add("Copier les liens", "link", !s.files.length, () => this.copyLinksFlow(), "share");
     add("Ouvrir dans des onglets", "file-stack", !s.files.length, () => this.openFlow(), "share");
@@ -1107,19 +1114,23 @@ class MultiSelectPlugin extends obsidian.Plugin {
     if (!s.items.length) return;
     const getConfig = this.app.vault.getConfig ? (k) => this.app.vault.getConfig(k) : () => undefined;
     const permanent = getConfig("trashOption") === "none";
-    const ask = permanent || getConfig("promptDelete") !== false;
+    const google = s.files.filter(isGoogleFile).length;
+    const ask = permanent || google > 0 || getConfig("promptDelete") !== false;
     const doIt = () =>
       this.run("Suppression…", async () => {
         let done = 0;
         for (const item of s.items) {
           try {
-            await this.app.fileManager.trashFile(item);
+            // Un fichier Google est supprimé du coffre : Google Drive (ou Drive View) le met alors dans la
+            // corbeille de Google Drive. La corbeille d'Obsidian le déplacerait seulement dans un dossier .trash.
+            if (isGoogleFile(item)) await this.app.vault.delete(item);
+            else await this.app.fileManager.trashFile(item);
             done++;
           } catch (err) {
             console.error("[Sélection multiple]", err);
           }
         }
-        const verb = permanent ? "supprimé" : "mis à la corbeille";
+        const verb = permanent && !google ? "supprimé" : "mis à la corbeille";
         new obsidian.Notice(`${done} élément${done > 1 ? "s" : ""} ${verb}${done > 1 ? "s" : ""}.`);
         this.exit();
       });
@@ -1137,13 +1148,15 @@ class MultiSelectPlugin extends obsidian.Plugin {
     if (n > 6) names.push(`et ${plural(n - 6, "autre", "autres")}`);
     const lines = [names];
     if (inside) lines.push(`Les dossiers contiennent ${plural(inside, "élément", "éléments")}, supprimés avec eux.`);
-    lines.push(permanent ? "La suppression est définitive : votre réglage Obsidian n'utilise pas de corbeille." : "Vous pourrez les récupérer dans la corbeille.");
+    const others = n - google;
+    if (others) lines.push(permanent ? "La suppression est définitive : votre réglage Obsidian n'utilise pas de corbeille." : "Vous pourrez les récupérer dans la corbeille.");
+    if (google) lines.push(`${google > 1 ? "Les fichiers Google vont" : "Le fichier Google va"} dans la corbeille de Google Drive, où ${google > 1 ? "ils restent récupérables" : "il reste récupérable"} 30 jours.`);
     new ConfirmModal(
       this.app,
       {
-        title: permanent ? `Supprimer définitivement ${plural(n, "élément", "éléments")} ?` : `Mettre ${plural(n, "élément", "éléments")} à la corbeille ?`,
+        title: permanent && others ? `Supprimer définitivement ${plural(n, "élément", "éléments")} ?` : `Mettre ${plural(n, "élément", "éléments")} à la corbeille ?`,
         lines,
-        confirmText: permanent ? "Supprimer" : "Mettre à la corbeille",
+        confirmText: permanent && others ? "Supprimer" : "Mettre à la corbeille",
         warning: true
       },
       doIt
@@ -1261,13 +1274,15 @@ class MultiSelectPlugin extends obsidian.Plugin {
     const s = this.summary();
     this.run("Duplication…", async () => {
       let done = 0;
-      for (const f of s.files) {
+      const google = s.files.filter(isGoogleFile);
+      for (const f of s.files.filter((x) => !isGoogleFile(x))) {
         const target = copyPath(f.path, (p) => !!this.app.vault.getAbstractFileByPath(p));
         await this.app.vault.copy(f, target);
         done++;
       }
       let msg = `${plural(done, "fichier dupliqué", "fichiers dupliqués")}.`;
       if (s.folders.length) msg += " Les dossiers ne sont pas dupliqués.";
+      if (google.length) msg += " Les fichiers Google se dupliquent dans Google Drive.";
       new obsidian.Notice(msg);
     });
   }
@@ -1419,5 +1434,6 @@ module.exports.__internals = {
   safeHeading,
   applyEdits,
   hasExplicitAlias,
+  isGoogleFile,
   replaceInValues
 };

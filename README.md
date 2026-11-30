@@ -14,10 +14,10 @@ Module Obsidian qui ajoute un mode de sélection multiple à l'explorateur de fi
 | Action | Porte sur | Détail |
 |---|---|---|
 | Déplacer vers… | tout | Choix d'un dossier avec recherche, ou création d'un nouveau dossier. Les liens sont mis à jour par Obsidian. Un élément du même nom à l'arrivée n'est pas écrasé. |
-| Mettre à la corbeille | tout | Confirmation (sauf si la confirmation de suppression est désactivée dans Obsidian). Suit le réglage de corbeille d'Obsidian ; s'il supprime définitivement, la fenêtre le dit et demande toujours confirmation. |
+| Mettre à la corbeille | tout | Confirmation (sauf si la confirmation de suppression est désactivée dans Obsidian). Suit le réglage de corbeille d'Obsidian ; s'il supprime définitivement, la fenêtre le dit et demande toujours confirmation. Les fichiers Google (.gdoc, .gsheet, .gslides, .gform, .gdraw) vont dans la corbeille de Google Drive (récupérables 30 jours), toujours après confirmation. |
 | Ajouter un tag / Retirer un tag | notes, y compris celles des dossiers cochés | Dans la propriété `tags`, avec suggestions. Les notes déjà à jour ne sont pas réécrites. Les #tags écrits dans le texte ne sont pas retirés. |
 | Définir une propriété | notes, y compris celles des dossiers cochés | Nom suggéré parmi les propriétés du coffre, valeur convertie selon le type (nombre, case à cocher, liste…). Une liste s'ajoute aux valeurs existantes. « Retirer la propriété » la supprime. |
-| Dupliquer | fichiers | « Note 1.md », « Note 2.md »… comme Obsidian. |
+| Dupliquer | fichiers | « Note 1.md », « Note 2.md »… comme Obsidian. Les fichiers Google ne sont pas dupliqués (cela se fait dans Google Drive). |
 | Fusionner les notes | 2 notes ou plus | Choix de la note principale. Le texte des autres y est ajouté sous un titre à leur nom, les propriétés sont réunies (listes additionnées, en cas de conflit la note principale gagne), les liens vers elles pointent vers la note principale (vers leur titre, en gardant le texte affiché), puis elles vont à la corbeille. |
 | Copier les liens | fichiers | Liste Markdown de liens, au format de lien réglé dans Obsidian. |
 | Ouvrir dans des onglets | fichiers | 20 au plus. |

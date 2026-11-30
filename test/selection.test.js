@@ -199,3 +199,10 @@ test("fusion : contenu ajouté, propriétés réunies, liens redirigés, notes �
   assert.equal(contents.get("Vide.md"), "Rien.");
   assert.match(ob.notices.at(-1), /2 notes fusionnées dans « Main »\. 5 liens redirigés\./);
 });
+
+test("isGoogleFile reconnaît les fichiers Google", () => {
+  assert.equal(I.isGoogleFile(new ob.TFile("D/Budget.gsheet")), true);
+  assert.equal(I.isGoogleFile(new ob.TFile("Doc.GDOC")), true);
+  assert.equal(I.isGoogleFile(new ob.TFile("Note.md")), false);
+  assert.equal(I.isGoogleFile(new ob.TFolder("D")), false);
+});

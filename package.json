@@ -1,6 +1,6 @@
 {
   "name": "selection-multiple",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Module Obsidian : sélection multiple et actions groupées dans l'explorateur de fichiers, sur mobile et ordinateur.",
   "license": "MIT",
