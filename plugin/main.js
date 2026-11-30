@@ -729,7 +729,9 @@ class MultiSelectPlugin extends obsidian.Plugin {
       contextmenu: (e) => this.onContextMenu(e),
       keydown: (e) => this.onContainerKeydown(e)
     };
-    for (const [type, fn] of Object.entries(this.handlers)) this.container.addEventListener(type, fn, true);
+    // Écoute sur window, en capture : passe avant les autres modules qui écoutent le document
+    // (par exemple « Liens fichiers Google », qui ouvre un Google Doc au toucher).
+    for (const [type, fn] of Object.entries(this.handlers)) window.addEventListener(type, fn, true);
 
     this.observer = new MutationObserver(() => this.scheduleDecorate());
     this.observer.observe(this.container, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-path"] });
@@ -747,7 +749,7 @@ class MultiSelectPlugin extends obsidian.Plugin {
     if (this.frame) window.cancelAnimationFrame(this.frame);
     this.frame = 0;
     if (this.container) {
-      for (const [type, fn] of Object.entries(this.handlers || {})) this.container.removeEventListener(type, fn, true);
+      for (const [type, fn] of Object.entries(this.handlers || {})) window.removeEventListener(type, fn, true);
       this.container.removeClass("ms-mode");
       this.container.querySelectorAll(".ms-check").forEach((el) => el.remove());
       this.container.querySelectorAll(".ms-selected, .ms-included").forEach((el) => el.removeClass("ms-selected", "ms-included"));
@@ -955,6 +957,7 @@ class MultiSelectPlugin extends obsidian.Plugin {
   // --- Événements dans l'explorateur ------------------------------------------
 
   rowFromEvent(e) {
+    if (!this.container) return null;
     const row = e.target instanceof Element ? e.target.closest(ROW_SELECTOR) : null;
     if (!row || !this.container.contains(row)) return null;
     const path = row.getAttribute("data-path");
@@ -986,6 +989,8 @@ class MultiSelectPlugin extends obsidian.Plugin {
 
   onContainerKeydown(e) {
     if (e.key !== " " && e.key !== "Enter") return;
+    // Seulement quand le focus est dans l'explorateur : Espace et Entrée gardent leur rôle ailleurs.
+    if (!this.container || !(e.target instanceof Node) || !this.container.contains(e.target)) return;
     if (e.target instanceof Element && e.target.closest(".ms-bar, input, textarea")) return;
     const row = this.container.querySelector(`${ROW_SELECTOR}.has-focus`);
     if (!row) return;
