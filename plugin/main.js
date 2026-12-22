@@ -1213,7 +1213,20 @@ class MultiSelectPlugin extends obsidian.Plugin {
 
   // --- Tags et propriétés ----------------------------------------------------
 
+  // Propriétés gardées dans « Métadonnées des fichiers.json » par le module « Index du coffre »
+  // (0.17.0 ou plus). null s'il est absent : les propriétés sont alors dans l'en-tête des notes.
+  propsStore() {
+    const p = this.app.plugins && this.app.plugins.plugins && this.app.plugins.plugins["index-coffre"];
+    return (p && p.api) || null;
+  }
+  editProps(file, change) {
+    const store = this.propsStore();
+    return store ? store.modifier(file, change) : this.app.fileManager.processFrontMatter(file, change);
+  }
+
   frontmatterOf(file) {
+    const store = this.propsStore();
+    if (store) return store.lire(file);
     const c = this.app.metadataCache.getFileCache(file);
     return (c && c.frontmatter) || {};
   }
@@ -1238,7 +1251,7 @@ class MultiSelectPlugin extends obsidian.Plugin {
         for (const note of notes) {
           // Évite de réécrire les notes qui n'ont pas besoin de changer.
           if (!fn(JSON.parse(JSON.stringify(this.frontmatterOf(note))), tag)) continue;
-          await this.app.fileManager.processFrontMatter(note, (fm) => fn(fm, tag));
+          await this.editProps(note, (fm) => fn(fm, tag));
           changed++;
         }
         const untouched = notes.length - changed;
@@ -1306,7 +1319,7 @@ class MultiSelectPlugin extends obsidian.Plugin {
         let changed = 0;
         for (const note of notes) {
           if (!fn(JSON.parse(JSON.stringify(this.frontmatterOf(note))))) continue;
-          await this.app.fileManager.processFrontMatter(note, fn);
+          await this.editProps(note, fn);
           changed++;
         }
         new obsidian.Notice(
@@ -1326,6 +1339,8 @@ class MultiSelectPlugin extends obsidian.Plugin {
       for (const f of s.files.filter((x) => !isGoogleFile(x))) {
         const target = copyPath(f.path, (p) => !!this.app.vault.getAbstractFileByPath(p));
         await this.app.vault.copy(f, target);
+        const store = this.propsStore();
+        if (store && f.extension === "md" && store.dansJson(f.path)) await store.copier(f.path, target);
         done++;
       }
       let msg = `${plural(done, "fichier dupliqué", "fichiers dupliqués")}.`;
@@ -1429,6 +1444,8 @@ class MultiSelectPlugin extends obsidian.Plugin {
     // 2. Ajouter le texte des autres notes et réunir leurs propriétés.
     let appended = "";
     const fms = [];
+    const store = this.propsStore();
+    if (store) await store.rediriger(others.map((o) => ({ from: o.path, to: target.path })));
     for (const o of others) {
       const { yaml, body } = splitFrontmatter(await vault.read(o));
       if (yaml) {
@@ -1439,12 +1456,14 @@ class MultiSelectPlugin extends obsidian.Plugin {
           console.warn("[Sélection multiple] propriétés illisibles dans", o.path, err);
         }
       }
+      const kept = store ? store.dansLeJson(o.path) : {};
+      if (Object.keys(kept).length) fms.push(kept);
       appended += `\n\n## ${safeHeading(o.basename)}\n\n${body.trim()}`;
     }
     await vault.process(target, (text) => text.replace(/\s+$/, "") + appended + "\n");
     const conflicts = new Set();
     if (fms.length) {
-      await fmgr.processFrontMatter(target, (fm) => {
+      await this.editProps(target, (fm) => {
         for (const ofm of fms) mergeFrontmatter(fm, ofm).forEach((k) => conflicts.add(k));
       });
     }
