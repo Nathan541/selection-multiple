@@ -3,7 +3,8 @@
  *
  * Entrée : « Sélectionner » dans le menu d'un fichier ou d'un dossier (appui long sur mobile, clic droit sur ordinateur),
  * ou la commande « Activer la sélection dans l'explorateur ».
- * En mode sélection : cases à cocher, compteur et barre d'actions en bas de l'explorateur.
+ * En mode sélection : un clic entoure l'élément, compteur et barre d'actions en bas de l'explorateur.
+ * La sélection est aussi celle d'Obsidian : elle se glisse et se dépose dans un dossier.
  * Sortie : « Annuler » ou Échap.
  *
  * Fonctionne sur ordinateur et sur mobile : seulement l'API d'Obsidian, rien de Node ni d'Electron.
@@ -14,6 +15,8 @@ const obsidian = require("obsidian");
 
 const EXPLORER_SOURCE = "file-explorer-context-menu";
 const ROW_SELECTOR = ".tree-item-self[data-path]";
+const FOLD_SELECTOR = ".collapse-icon, .nav-folder-collapse-indicator";
+const EDITABLE_SELECTOR = "input, textarea, select, [contenteditable='true']";
 const MAX_OPEN = 20;
 
 // ---------------------------------------------------------------------------
@@ -710,6 +713,7 @@ class MultiSelectPlugin extends obsidian.Plugin {
       for (const p of paths) this.selected.add(p);
       this.normalize();
       this.refresh();
+      this.takeKeyboard();
       return;
     }
     const found = this.explorerView();
@@ -719,6 +723,7 @@ class MultiSelectPlugin extends obsidian.Plugin {
     }
     if (!obsidian.Platform.isMobile) this.app.workspace.revealLeaf(found.leaf);
     this.view = found.view;
+    this.leaf = found.leaf;
     this.container = found.view.containerEl;
     this.active = true;
     this.selected = new Set(paths);
@@ -732,7 +737,8 @@ class MultiSelectPlugin extends obsidian.Plugin {
     this.handlers = {
       click: (e) => this.onClick(e),
       contextmenu: (e) => this.onContextMenu(e),
-      keydown: (e) => this.onContainerKeydown(e)
+      keydown: (e) => this.onContainerKeydown(e),
+      dragstart: (e) => this.onDragStart(e)
     };
     // Écoute sur window, en capture : passe avant les autres modules qui écoutent le document
     // (par exemple « Liens fichiers Google », qui ouvre un Google Doc au toucher).
@@ -743,6 +749,7 @@ class MultiSelectPlugin extends obsidian.Plugin {
 
     this.buildBar();
     this.refresh();
+    this.takeKeyboard();
     this.announce("Mode sélection. Touchez les éléments à sélectionner. Annuler ou Échap pour quitter.");
   }
 
@@ -758,15 +765,26 @@ class MultiSelectPlugin extends obsidian.Plugin {
     if (this.container) {
       for (const [type, fn] of Object.entries(this.handlers || {})) window.removeEventListener(type, fn, true);
       this.container.removeClass("ms-mode");
-      this.container.querySelectorAll(".ms-check").forEach((el) => el.remove());
-      this.container.querySelectorAll(".ms-selected, .ms-included").forEach((el) => el.removeClass("ms-selected", "ms-included"));
+      this.container.querySelectorAll(ROW_SELECTOR).forEach((el) => {
+        el.removeClass("ms-selected", "ms-included");
+        el.removeAttribute("aria-selected");
+      });
     }
+    // Plus rien n'est entouré en sortant : Supprimer ne vise pas le dernier élément touché.
+    const tree = this.tree();
+    if (tree) {
+      tree.clearSelectedDoms();
+      tree.setFocusedItem(null, false);
+    }
+    if (this.dragged) window.clearTimeout(this.dragged.timer);
+    this.dragged = null;
     if (this.bar) this.bar.remove();
     this.bar = null;
     this.selected = new Set();
     this.lastPath = null;
     this.container = null;
     this.view = null;
+    this.leaf = null;
     if (ext && ext.onDone) {
       try {
         ext.onDone();
@@ -889,7 +907,7 @@ class MultiSelectPlugin extends obsidian.Plugin {
     window.setTimeout(() => this.liveEl && this.liveEl.setText(text), 30);
   }
 
-  // --- Cases à cocher dans l'explorateur ------------------------------------
+  // --- Éléments entourés dans l'explorateur ----------------------------------
 
   scheduleDecorate() {
     if (this.frame) return;
@@ -902,6 +920,7 @@ class MultiSelectPlugin extends obsidian.Plugin {
   decorateAll() {
     if (!this.active || !this.container) return;
     this.container.querySelectorAll(ROW_SELECTOR).forEach((el) => this.decorate(el));
+    this.syncTree();
   }
 
   includedBy(path) {
@@ -912,24 +931,39 @@ class MultiSelectPlugin extends obsidian.Plugin {
   decorate(row) {
     const path = row.getAttribute("data-path");
     if (!path || path === "/") return;
-    let check = row.querySelector(":scope > .ms-check");
-    if (!check) {
-      check = createSpan({ cls: "ms-check", attr: { role: "checkbox" } });
-      const box = check.createSpan({ cls: "ms-check-box" });
-      obsidian.setIcon(box, "check");
-      const inner = row.querySelector(":scope > .tree-item-inner");
-      row.insertBefore(check, inner || row.firstChild);
-    }
     const on = this.selected.has(path);
     const by = on ? null : this.includedBy(path);
     row.toggleClass("ms-selected", on);
     row.toggleClass("ms-included", !!by);
     const state = on || by ? "true" : "false";
-    if (check.getAttribute("aria-checked") !== state) check.setAttribute("aria-checked", state);
-    const label = by ? `« ${nameOf(path)} », inclus avec le dossier « ${nameOf(by)} »` : `Sélectionner « ${nameOf(path)} »`;
-    if (check.getAttribute("aria-label") !== label) check.setAttribute("aria-label", label);
-    if (by) check.setAttribute("aria-disabled", "true");
-    else if (check.hasAttribute("aria-disabled")) check.removeAttribute("aria-disabled");
+    if (row.getAttribute("aria-selected") !== state) row.setAttribute("aria-selected", state);
+  }
+
+  // Arbre de l'explorateur (API interne d'Obsidian), ou null s'il n'a plus la même forme.
+  tree() {
+    const tree = this.view && this.view.fileItems && this.view.tree;
+    const known = tree && tree.selectedDoms && ["selectItem", "deselectItem", "clearSelectedDoms", "setFocusedItem"].every((k) => typeof tree[k] === "function");
+    return known ? tree : null;
+  }
+
+  // La sélection devient aussi celle d'Obsidian, qui sait la glisser vers un dossier. Il la vide de lui-même
+  // quand une page s'ouvre ou qu'un dossier se déplie : elle est donc remise à chaque passage.
+  syncTree() {
+    const tree = this.tree();
+    if (!tree) return;
+    const wanted = new Set([...this.selected].map((p) => this.view.fileItems[p]).filter(Boolean));
+    for (const item of [...tree.selectedDoms]) if (!wanted.has(item)) tree.deselectItem(item);
+    for (const item of wanted) tree.selectItem(item);
+  }
+
+  // Ordinateur : le clavier quitte la page ouverte et vient à l'explorateur, sur le dernier élément touché.
+  takeKeyboard() {
+    if (obsidian.Platform.isMobile || !this.leaf) return;
+    const typing = document.activeElement;
+    if (typing && typing.blur && typing.matches && typing.matches(EDITABLE_SELECTOR)) typing.blur();
+    this.app.workspace.setActiveLeaf(this.leaf, { focus: true });
+    const tree = this.tree();
+    if (tree) tree.setFocusedItem(this.view.fileItems[this.lastPath] || null, false);
   }
 
   refresh() {
@@ -981,6 +1015,7 @@ class MultiSelectPlugin extends obsidian.Plugin {
 
   onRename(file, oldPath) {
     if (!this.active) return;
+    this.onDragged(file, oldPath);
     const next = new Set();
     for (const p of this.selected) {
       if (p === oldPath) next.add(file.path);
@@ -1011,14 +1046,39 @@ class MultiSelectPlugin extends obsidian.Plugin {
     if (e.button !== 0) return;
     const hit = this.rowFromEvent(e);
     if (!hit) return;
-    const isFolder = this.app.vault.getAbstractFileByPath(hit.path) instanceof obsidian.TFolder;
-    const onCheck = e.target.closest(".ms-check");
-    // Dossier : la case sélectionne, le nom ouvre ou ferme le dossier comme d'habitude.
-    if (isFolder && !onCheck) return;
+    // Dossier : sa petite flèche l'ouvre ou le ferme comme d'habitude, son nom le sélectionne.
+    if (e.target.closest(FOLD_SELECTOR)) return this.scheduleDecorate();
     e.preventDefault();
     e.stopPropagation();
     if (e.shiftKey && this.lastPath) this.selectRange(hit.path);
     else this.toggle(hit.path);
+    this.takeKeyboard();
+  }
+
+  // Glisser un élément sélectionné emporte toute la sélection : c'est le glisser-déposer d'Obsidian, qui met les
+  // liens à jour et n'écrase jamais un élément du même nom. Un élément non sélectionné part seul.
+  onDragStart(e) {
+    const hit = this.rowFromEvent(e);
+    if (!hit) return;
+    this.syncTree();
+    if (this.dragged) window.clearTimeout(this.dragged.timer);
+    this.dragged = this.selected.has(hit.path) ? { left: new Set(this.selected), moved: 0, timer: 0 } : null;
+  }
+
+  // Un élément glissé est arrivé dans son dossier. Une fois tous arrivés, le mode se ferme, comme après « Déplacer ».
+  onDragged(file, oldPath) {
+    const d = this.dragged;
+    if (!d || this.busy || !d.left.has(oldPath) || parentOf(file.path) === parentOf(oldPath)) return;
+    d.left.delete(oldPath);
+    d.moved++;
+    window.clearTimeout(d.timer);
+    // Ceux qui étaient déjà dans ce dossier n'ont pas bougé : ils ne sont pas attendus longtemps.
+    d.timer = window.setTimeout(() => {
+      if (this.dragged !== d) return;
+      const dest = parentOf(file.path);
+      new obsidian.Notice(`${plural(d.moved, "élément déplacé", "éléments déplacés")} vers ${dest === "/" ? "la racine du coffre" : `« ${dest} »`}.`);
+      this.exit();
+    }, d.left.size ? 1500 : 200);
   }
 
   onContextMenu(e) {
@@ -1030,10 +1090,24 @@ class MultiSelectPlugin extends obsidian.Plugin {
     this.showActionsMenu(e);
   }
 
+  // Supprimer vise toute la sélection quand l'explorateur a le clavier. Dans le texte d'une page, la touche
+  // garde son rôle.
+  onDeleteKey(e) {
+    if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (this.app.workspace.activeLeaf !== this.leaf) return;
+    if (document.querySelector(".modal-container, .menu, .suggestion-container")) return;
+    if (e.target instanceof Element && e.target.closest(EDITABLE_SELECTOR)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat && !this.busy) this.deleteFlow();
+  }
+
   onContainerKeydown(e) {
+    if (e.key === "Backspace" || e.key === "Delete") return this.onDeleteKey(e);
     if (e.key !== " " && e.key !== "Enter") return;
-    // Seulement quand le focus est dans l'explorateur : Espace et Entrée gardent leur rôle ailleurs.
-    if (!this.container || !(e.target instanceof Node) || !this.container.contains(e.target)) return;
+    // Seulement quand l'explorateur a le clavier : Espace et Entrée gardent leur rôle ailleurs.
+    if (!this.container || !(e.target instanceof Node)) return;
+    if (!this.container.contains(e.target) && !(e.target === document.body && this.app.workspace.activeLeaf === this.leaf)) return;
     if (e.target instanceof Element && e.target.closest(".ms-bar, input, textarea")) return;
     const row = this.container.querySelector(`${ROW_SELECTOR}.has-focus`);
     if (!row) return;

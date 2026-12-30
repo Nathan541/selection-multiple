@@ -226,3 +226,53 @@ test("actOn : actions sur des chemins choisis ailleurs, onDone appelé à la sor
   assert.equal(plugin.active, false);
   assert.ok(objects.get("A.md"));
 });
+
+// Arbre d'Obsidian réduit à ce que le module utilise.
+function fakeTree() {
+  const tree = { selectedDoms: new Set(), focusedItem: null };
+  tree.selectItem = (i) => tree.selectedDoms.add(i);
+  tree.deselectItem = (i) => tree.selectedDoms.delete(i);
+  tree.clearSelectedDoms = () => tree.selectedDoms.clear();
+  tree.setFocusedItem = (i) => (tree.focusedItem = i);
+  return tree;
+}
+
+test("la sélection devient celle d'Obsidian, même s'il l'a vidée entre-temps", () => {
+  const p = new Plugin({});
+  const items = { "a.md": { n: "a" }, "b.md": { n: "b" }, "c.md": { n: "c" } };
+  p.view = { tree: fakeTree(), fileItems: items };
+  p.selected = new Set(["a.md", "b.md"]);
+  p.view.tree.selectItem(items["c.md"]);
+  p.syncTree();
+  assert.deepEqual([...p.view.tree.selectedDoms], [items["a.md"], items["b.md"]]);
+  p.view.tree.clearSelectedDoms();
+  p.syncTree();
+  assert.equal(p.view.tree.selectedDoms.size, 2);
+  // Forme interne inconnue : rien ne casse.
+  p.view = { tree: {}, fileItems: items };
+  p.syncTree();
+  assert.equal(p.tree(), null);
+});
+
+test("glisser-déposer : le mode se ferme une fois tous les éléments arrivés", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  global.window = global;
+  const p = new Plugin({});
+  p.active = true;
+  p.refresh = () => {};
+  let closed = 0;
+  p.exit = () => closed++;
+  p.selected = new Set(["A/x.md", "A/y.md"]);
+  p.dragged = { left: new Set(p.selected), moved: 0, timer: 0 };
+  // Renommé sur place : ce n'est pas un déplacement.
+  p.onRename(new ob.TFile("A/autre 2.md"), "A/autre.md");
+  assert.equal(p.dragged.moved, 0);
+  p.onRename(new ob.TFile("B/x.md"), "A/x.md");
+  t.mock.timers.tick(1000);
+  assert.equal(closed, 0);
+  p.onRename(new ob.TFile("B/y.md"), "A/y.md");
+  t.mock.timers.tick(200);
+  assert.equal(closed, 1);
+  assert.deepEqual([...p.selected], ["B/x.md", "B/y.md"]);
+  assert.equal(ob.notices.at(-1), "2 éléments déplacés vers « B ».");
+});
